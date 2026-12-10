@@ -269,6 +269,7 @@ int main(int argc, char** argv) {
     uint32_t max_clients   = 64;
     uint16_t metrics_port  = 0;
     bool metrics_loopback  = false;
+    bool metrics_cors      = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--sock") == 0 && i + 1 < argc) {
@@ -283,12 +284,15 @@ int main(int argc, char** argv) {
             metrics_port = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 10));
         } else if (std::strcmp(argv[i], "--metrics-loopback") == 0) {
             metrics_loopback = true;
+        } else if (std::strcmp(argv[i], "--metrics-cors") == 0) {
+            metrics_cors = true;
         }
     }
 
 #if !defined(__linux__)
     (void)metrics_port;
     (void)metrics_loopback;
+    (void)metrics_cors;
     std::fprintf(stderr, "fatal: Phase 2 memfd+SCM_RIGHTS daemon requires Linux\n");
     return 1;
 #else
@@ -350,7 +354,7 @@ int main(int argc, char** argv) {
 
     zerolabz::control::MetricsHttpServer metrics_http;
     if (metrics_port > 0) {
-        if (!metrics_http.start(metrics_port, vtable, inst, metrics_loopback)) {
+        if (!metrics_http.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors)) {
             std::fprintf(stderr, "fatal: failed to bind metrics HTTP port %u\n", metrics_port);
             close(listen_fd);
             unlink(sock_path.c_str());

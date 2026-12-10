@@ -176,6 +176,23 @@
         </div>
       </section>
 
+      <!-- Live Chip Telemetry Bridge -->
+      <section class="pt-3 border-t border-slate-800/80 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Chip Bridge</h2>
+          <span id="live-status" class="text-[10px] font-mono text-slate-400">Simulated</span>
+        </div>
+        <div class="flex gap-1.5">
+          <input id="input-chip-url" type="text" value="http://127.0.0.1:9091" class="flex-1 min-w-0 px-2 py-1.5 rounded bg-slate-900 border border-slate-700 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-cyan-400" />
+          <button id="btn-live-connect" type="button" class="px-2.5 py-1.5 rounded text-xs font-medium bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 transition shrink-0">
+            Connect
+          </button>
+        </div>
+        <p class="text-[10px] text-slate-500 leading-snug">
+          Start shell with <code class="text-slate-300">--metrics-port 9091 --metrics-cors</code> to stream real OpenMetrics &amp; epoch rotation.
+        </p>
+      </section>
+
       <!-- Fault Injection & Live Control Actions -->
       <section class="pt-3 border-t border-slate-800/80 space-y-2">
         <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Security Drills</h2>
@@ -1135,7 +1152,91 @@
         renderExport();
       });
 
-      document.getElementById('btn-rotate-epoch').addEventListener('click', () => {
+      let liveEndpoint = null;
+      let livePollTimer = null;
+
+      function parseOpenMetricsText(text) {
+        const vals = {};
+        for (const line of text.split('\n')) {
+          if (!line || line.startsWith('#')) continue;
+          const m = /^([a-zA-Z0-9_]+)(?:\{[^}]*\})?\s+([0-9.eE+-]+)$/.exec(line.trim());
+          if (m) vals[m[1]] = Number(m[2]);
+        }
+        return vals;
+      }
+
+      async function pollLiveChip() {
+        if (!liveEndpoint) return;
+        try {
+          const res = await fetch(liveEndpoint + '/metrics');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const raw = await res.text();
+          const v = parseOpenMetricsText(raw);
+          if (Number.isFinite(v.zerolabz_chip_frames_processed_total)) state.metrics.framesProcessed = v.zerolabz_chip_frames_processed_total;
+          if (Number.isFinite(v.zerolabz_chip_active_epoch)) state.metrics.activeEpoch = v.zerolabz_chip_active_epoch;
+          if (Number.isFinite(v.zerolabz_chip_frames_replay_dropped_total)) state.metrics.replayDropped = v.zerolabz_chip_frames_replay_dropped_total;
+          if (Number.isFinite(v.zerolabz_chip_frames_auth_failed_total)) state.metrics.authFailed = v.zerolabz_chip_frames_auth_failed_total;
+          if (Number.isFinite(v.zerolabz_chip_epoch_rotations_total)) state.metrics.epochRotations = v.zerolabz_chip_epoch_rotations_total;
+          renderMetrics();
+          document.getElementById('openmetrics-pre').textContent = raw;
+        } catch (err) {
+          disconnectLiveChip('Live poll failed (' + err.message + ')');
+        }
+      }
+
+      function disconnectLiveChip(reason) {
+        liveEndpoint = null;
+        if (livePollTimer) { clearInterval(livePollTimer); livePollTimer = null; }
+        document.getElementById('live-status').textContent = 'Simulated';
+        document.getElementById('live-status').className = 'text-[10px] font-mono text-slate-400';
+        document.getElementById('btn-live-connect').textContent = 'Connect';
+        if (reason) {
+          appendLog('[live] ' + reason);
+          showToast(reason, 'amber');
+        }
+      }
+
+      document.getElementById('btn-live-connect').addEventListener('click', async () => {
+        if (liveEndpoint) {
+          disconnectLiveChip('Disconnected from live chip');
+          return;
+        }
+        const url = document.getElementById('input-chip-url').value.trim().replace(/\/+$/, '');
+        try {
+          const res = await fetch(url + '/healthz');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          liveEndpoint = url;
+          document.getElementById('live-status').textContent = 'LIVE';
+          document.getElementById('live-status').className = 'text-[10px] font-mono text-emerald-400 font-semibold';
+          document.getElementById('btn-live-connect').textContent = 'Disconnect';
+          appendLog('[live] connected to ' + url);
+          showToast('Connected to live chip at ' + url, 'cyan');
+          await pollLiveChip();
+          livePollTimer = setInterval(pollLiveChip, 1000);
+        } catch (err) {
+          showToast('Unreachable: start shell with --metrics-cors', 'danger');
+          appendLog('[live] connect failed: ' + err.message);
+        }
+      });
+
+      document.getElementById('btn-rotate-epoch').addEventListener('click', async () => {
+        if (liveEndpoint) {
+          try {
+            const res = await fetch(liveEndpoint + '/v1/rotate-epoch', { method: 'POST' });
+            const data = await res.json();
+            if (Number.isFinite(data.active_epoch)) state.metrics.activeEpoch = data.active_epoch;
+            state.metrics.epochRotations += 1;
+            vaultSpinBoost = 2.4;
+            await pollLiveChip();
+            selectPart('vault');
+            appendLog('[live] POST /v1/rotate-epoch -> active_epoch=' + state.metrics.activeEpoch);
+            showToast('Live ML-KEM Epoch Rotated -> Epoch ' + state.metrics.activeEpoch, 'amber');
+            return;
+          } catch (err) {
+            showToast('Live rotation failed: ' + err.message, 'danger');
+            return;
+          }
+        }
         state.metrics.activeEpoch += 1;
         state.metrics.epochRotations += 1;
         vaultSpinBoost = 2.4;

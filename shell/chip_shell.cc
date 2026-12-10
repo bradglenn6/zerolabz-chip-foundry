@@ -283,6 +283,8 @@ int main(int argc, char** argv) {
     size_t mlock_mb      = 64;
     bool     self_test    = false;
     uint16_t metrics_port = 9091;
+    bool     metrics_loopback = false;
+    bool     metrics_cors = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--self-test") == 0) {
@@ -295,6 +297,10 @@ int main(int argc, char** argv) {
             mlock_mb = static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10));
         } else if (std::strcmp(argv[i], "--metrics-port") == 0 && i + 1 < argc) {
             metrics_port = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (std::strcmp(argv[i], "--metrics-loopback") == 0) {
+            metrics_loopback = true;
+        } else if (std::strcmp(argv[i], "--metrics-cors") == 0) {
+            metrics_cors = true;
         }
     }
 
@@ -335,7 +341,7 @@ int main(int argc, char** argv) {
 
     zerolabz::control::MetricsHttpServer metrics_srv;
     if (metrics_port > 0) {
-        metrics_srv.start(metrics_port, vtable, inst);
+        metrics_srv.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors);
     }
     std::printf("[chip-shell] %s@%s listening on shm=%s (slots=%u, arena=%zu MiB, metrics=:%u)\n",
                 vtable->name, vtable->version, shm_name.c_str(), kRingSlots, arena_mb, metrics_srv.bound_port());

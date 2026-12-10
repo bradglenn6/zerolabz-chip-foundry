@@ -5,10 +5,11 @@
  * Zero-Dependency Linux Control & OpenMetrics HTTP Server (Port 9091)
  *
  * Endpoints:
- *   GET  /healthz          -> Kubernetes livenessProbe  (200 ok)
- *   GET  /readyz           -> Kubernetes readinessProbe (200 ready)
- *   GET  /metrics          -> OpenMetrics / Prometheus scrape from chip_metrics_t
- *   POST /v1/rotate-epoch  -> Live ML-KEM epoch rotation via vtable->rotate_epoch
+ *   GET     /healthz          -> Kubernetes livenessProbe  (200 ok)
+ *   GET     /readyz           -> Kubernetes readinessProbe (200 ready)
+ *   GET     /metrics          -> OpenMetrics / Prometheus scrape from chip_metrics_t
+ *   POST    /v1/rotate-epoch  -> Live ML-KEM epoch rotation via vtable->rotate_epoch
+ *   OPTIONS *                 -> CORS preflight (only when allow_cors=true)
  * ============================================================================ */
 
 #include "chip_abi.h"
@@ -41,9 +42,10 @@ public:
     bool start(uint16_t port,
                const chip_vtable_t* vtable,
                chip_instance_t* inst,
-               bool loopback_only = false) {
+               bool loopback_only = false,
+               bool allow_cors = false) {
 #if !defined(__linux__)
-        (void)port; (void)vtable; (void)inst; (void)loopback_only;
+        (void)port; (void)vtable; (void)inst; (void)loopback_only; (void)allow_cors;
         return false;
 #else
         if (port == 0 || !vtable || !inst) return false;
@@ -72,8 +74,9 @@ public:
             bound_port_ = ntohs(bound.sin_port);
         }
 
-        vtable_ = vtable;
-        inst_   = inst;
+        vtable_     = vtable;
+        inst_       = inst;
+        allow_cors_ = allow_cors;
         running_.store(true, std::memory_order_release);
         thread_ = std::thread([this]() { serve_loop(); });
         return true;
@@ -96,20 +99,28 @@ public:
 
 private:
 #if defined(__linux__)
-    static void send_response(int fd,
-                              const char* status,
-                              const char* content_type,
-                              const std::string& body) {
-        char hdr[256];
+    void send_response(int fd,
+                       const char* status,
+                       const char* content_type,
+                       const std::string& body) const {
+        const char* cors_hdrs = allow_cors_
+            ? "Access-Control-Allow-Origin: *\r\n"
+              "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+              "Access-Control-Allow-Headers: Content-Type\r\n"
+            : "";
+
+        char hdr[512];
         int n = std::snprintf(
             hdr, sizeof(hdr),
             "HTTP/1.1 %s\r\n"
             "Content-Type: %s\r\n"
             "Content-Length: %zu\r\n"
+            "%s"
             "Connection: close\r\n\r\n",
-            status, content_type, body.size());
+            status, content_type, body.size(), cors_hdrs);
         if (n > 0) {
-            (void)send(fd, hdr, static_cast<size_t>(n), MSG_NOSIGNAL);
+            const size_t hdr_len = static_cast<size_t>(n) < sizeof(hdr) ? static_cast<size_t>(n) : (sizeof(hdr) - 1);
+            (void)send(fd, hdr, hdr_len, MSG_NOSIGNAL);
             if (!body.empty()) {
                 (void)send(fd, body.data(), body.size(), MSG_NOSIGNAL);
             }
@@ -172,7 +183,9 @@ private:
             return;
         }
 
-        if (std::strncmp(req, "GET /healthz", 12) == 0) {
+        if (allow_cors_ && std::strncmp(req, "OPTIONS ", 8) == 0) {
+            send_response(cfd, "204 No Content", "text/plain", "");
+        } else if (std::strncmp(req, "GET /healthz", 12) == 0) {
             send_response(cfd, "200 OK", "text/plain", "ok\n");
         } else if (std::strncmp(req, "GET /readyz", 11) == 0) {
             send_response(cfd, "200 OK", "text/plain", "ready\n");
@@ -211,6 +224,7 @@ private:
 
     int                  listen_fd_{-1};
     uint16_t             bound_port_{0};
+    bool                 allow_cors_{false};
     const chip_vtable_t* vtable_{nullptr};
     chip_instance_t*     inst_{nullptr};
     std::atomic<bool>    running_{false};
