@@ -1,0 +1,46 @@
+{
+  "name": "@zerolabz/chip-client",
+  "version": "0.1.0",
+  "description": "Zero-copy Node.js/TypeScript IPC & Control client for ZeroLabz Chip Foundry (ML-KEM-512 + ChaCha20-Poly1305 software chip sidecar and DaemonSet)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "binding.gyp",
+    "native/",
+    "README.md"
+  ],
+  "scripts": {
+    "install": "node-gyp rebuild",
+    "build": "node-gyp rebuild",
+    "test": "node --test test/live-ipc.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bradglenn6/zerolabz-chip-foundry.git",
+    "directory": "clients/node"
+  },
+  "keywords": [
+    "zerolabz",
+    "post-quantum",
+    "ml-kem",
+    "ipc",
+    "shared-memory",
+    "kubernetes",
+    "sidecar"
+  ],
+  "author": "ZeroLabz",
+  "gypfile": true
+}
