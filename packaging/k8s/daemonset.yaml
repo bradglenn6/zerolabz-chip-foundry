@@ -1,0 +1,64 @@
+# ============================================================================
+# ZeroLabz Software Chip — Phase 2 Kubernetes Node-Level DaemonSet Manifest
+#
+# Runs one hardened lattice-daemon-shell per node. Pods connect to the mounted
+# Unix domain socket (/run/zerolabz/chip.sock) and receive a private, sealed
+# memfd ring via SCM_RIGHTS — pods NEVER share /dev/shm or hostIPC.
+# ============================================================================
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: zerolabz-lattice-daemon
+  namespace: kube-system
+  labels:
+    app: zerolabz-lattice-daemon
+spec:
+  selector:
+    matchLabels:
+      app: zerolabz-lattice-daemon
+  template:
+    metadata:
+      labels:
+        app: zerolabz-lattice-daemon
+    spec:
+      hostIPC: false
+      hostPID: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lattice-daemon-shell
+          image: zerolabz/lattice-wire-daemon:0.2.2
+          args:
+            - "--sock"
+            - "/run/zerolabz/chip.sock"
+            - "--arena-mb"
+            - "4"
+            - "--mlock-mb"
+            - "128"
+            - "--max-clients"
+            - "64"
+          resources:
+            requests:
+              cpu: "1000m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "512Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["IPC_LOCK"]
+          volumeMounts:
+            - name: chip-sock-dir
+              mountPath: /run/zerolabz
+      volumes:
+        - name: chip-sock-dir
+          hostPath:
+            path: /run/zerolabz
+            type: DirectoryOrCreate

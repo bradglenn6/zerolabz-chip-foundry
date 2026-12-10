@@ -1,0 +1,132 @@
+# ============================================================================
+# ZeroLabz Chip Foundry — Phase 1 CI/CD Pipeline
+# Place at: .github/workflows/chip-foundry.yml
+#
+# Consumes bradglenn6/lattice-wire-native as a read-only pinned checkout,
+# verifies the two-process /dev/shm IPC benchmark, generates a CycloneDX 1.7
+# CBOM, and publishes the distroless sidecar OCI image to GHCR.
+# ============================================================================
+name: ZeroLabz Chip Foundry
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      wire_ref:
+        description: "Pinned tag/SHA of bradglenn6/lattice-wire-native"
+        required: false
+        default: "v0.2.2"
+      link_upstream_wire:
+        description: "Link upstream @zerolabz/wire C++20 sources (false = contract stubs)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/lattice-wire-chip
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout foundry repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned @zerolabz/wire (read-only)
+        if: ${{ inputs.link_upstream_wire == true }}
+        uses: actions/checkout@v4
+        with:
+          repository: bradglenn6/lattice-wire-native
+          ref: ${{ inputs.wire_ref || 'v0.2.2' }}
+          path: third_party/lattice-wire-native
+
+      - name: Configure & build C++20 chip binaries
+        run: |
+          WIRE_ARG=""
+          if [ -d "third_party/lattice-wire-native" ]; then
+            WIRE_ARG="-DZEROLABZ_WIRE_SRC_DIR=${GITHUB_WORKSPACE}/third_party/lattice-wire-native"
+          fi
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release ${WIRE_ARG}
+          cmake --build build --parallel
+
+      - name: Run CTest unit self-test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run live two-process /dev/shm IPC verification & benchmark
+        run: |
+          ./build/lattice-chip-shell --shm /zerolabz-ci-bench &
+          SHELL_PID=$!
+          sleep 0.2
+          ./build/lattice-ipc-bench --shm /zerolabz-ci-bench --iters 10000
+          RC=$?
+          kill -TERM $SHELL_PID 2>/dev/null || true
+          wait $SHELL_PID 2>/dev/null || true
+          exit $RC
+
+  cbom-and-oci:
+    needs: build-and-verify
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout foundry repository
+        uses: actions/checkout@v4
+
+      - name: Generate CycloneDX 1.7 CBOM
+        run: |
+          npx --yes @cdxgen/cdxgen --spec-version 1.7 -t c -o cbom.json .
+
+      - name: Upload CBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lattice-wire-chip-cbom
+          path: cbom.json
+          retention-days: 90
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract OCI metadata & tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build & push distroless sidecar OCI image
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Attest OCI build provenance
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

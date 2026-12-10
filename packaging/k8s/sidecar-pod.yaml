@@ -1,0 +1,80 @@
+# ============================================================================
+# ZeroLabz Software Chip — Phase 1 Kubernetes Pod Sidecar Manifest
+#
+# Shares an isolated, per-pod RAM-backed /dev/shm volume between the customer
+# app and the distroless lattice-chip-shell sidecar. Private key material stays
+# strictly inside the sidecar's process-private mlock'd memory.
+# ============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-with-lattice-chip
+  labels:
+    app: app-with-lattice-chip
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: app-with-lattice-chip
+  template:
+    metadata:
+      labels:
+        app: app-with-lattice-chip
+    spec:
+      # Keep IPC namespace private to this pod (default, made explicit)
+      hostIPC: false
+      hostNetwork: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lattice-chip-sidecar
+          image: zerolabz/lattice-wire-chip:0.2.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - "--shm"
+            - "/zerolabz-lattice-chip0"
+            - "--arena-mb"
+            - "16"
+            - "--mlock-mb"
+            - "64"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "128Mi"
+            limits:
+              cpu: "1000m"
+              memory: "128Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # Needed only if node default RLIMIT_MEMLOCK < 64 MiB; drop if pre-configured
+              add: ["IPC_LOCK"]
+          volumeMounts:
+            - name: lattice-shm
+              mountPath: /dev/shm
+
+        - name: app
+          image: your-registry/your-microservice:latest
+          env:
+            - name: LATTICE_CHIP_SHM
+              value: "/zerolabz-lattice-chip0"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: lattice-shm
+              mountPath: /dev/shm
+      volumes:
+        # Per-pod tmpfs for the 4 MiB SPSC ring + 16 MiB payload arena (never host /dev/shm)
+        - name: lattice-shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
