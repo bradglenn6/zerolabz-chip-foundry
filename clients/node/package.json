@@ -29,7 +29,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/bradglenn6/zerolabz-chip-foundry.git",
+    "url": "git+https://github.com/bradglenn6/zerolabz-chip-foundry.git",
     "directory": "clients/node"
   },
   "keywords": [
