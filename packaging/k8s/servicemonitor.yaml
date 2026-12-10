@@ -1,0 +1,18 @@
+# ============================================================================
+# ZeroLabz Software Chip — Prometheus ServiceMonitor (kube-prometheus-stack)
+# ============================================================================
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: zerolabz-chip-foundry
+  labels:
+    app.kubernetes.io/part-of: zerolabz-chip-foundry
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: lattice-chip
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s

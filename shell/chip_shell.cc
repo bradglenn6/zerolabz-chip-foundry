@@ -7,6 +7,7 @@
  * ============================================================================ */
 
 #include "chip_abi.h"
+#include "chip_metrics_http.h"
 
 #include <atomic>
 #include <chrono>
@@ -280,7 +281,8 @@ int main(int argc, char** argv) {
     std::string shm_name = "/zerolabz-lattice-chip0";
     size_t arena_mb      = 16;
     size_t mlock_mb      = 64;
-    bool   self_test     = false;
+    bool     self_test    = false;
+    uint16_t metrics_port = 9091;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--self-test") == 0) {
@@ -291,6 +293,8 @@ int main(int argc, char** argv) {
             arena_mb = static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10));
         } else if (std::strcmp(argv[i], "--mlock-mb") == 0 && i + 1 < argc) {
             mlock_mb = static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10));
+        } else if (std::strcmp(argv[i], "--metrics-port") == 0 && i + 1 < argc) {
+            metrics_port = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 10));
         }
     }
 
@@ -329,8 +333,12 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    std::printf("[chip-shell] %s@%s listening on shm=%s (slots=%u, arena=%zu MiB)\n",
-                vtable->name, vtable->version, shm_name.c_str(), kRingSlots, arena_mb);
+    zerolabz::control::MetricsHttpServer metrics_srv;
+    if (metrics_port > 0) {
+        metrics_srv.start(metrics_port, vtable, inst);
+    }
+    std::printf("[chip-shell] %s@%s listening on shm=%s (slots=%u, arena=%zu MiB, metrics=:%u)\n",
+                vtable->name, vtable->version, shm_name.c_str(), kRingSlots, arena_mb, metrics_srv.bound_port());
 
     auto* hdr   = region.header();
     auto* slots = region.slots();
@@ -352,6 +360,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    metrics_srv.stop();
     vtable->shutdown(inst);
     std::printf("[chip-shell] clean shutdown complete\n");
     return 0;

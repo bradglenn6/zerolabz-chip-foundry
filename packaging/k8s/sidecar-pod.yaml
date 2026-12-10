@@ -1,9 +1,7 @@
 # ============================================================================
-# ZeroLabz Software Chip — Phase 1 Kubernetes Pod Sidecar Manifest
-#
-# Shares an isolated, per-pod RAM-backed /dev/shm volume between the customer
-# app and the distroless lattice-chip-shell sidecar. Private key material stays
-# strictly inside the sidecar's process-private mlock'd memory.
+# ZeroLabz Software Chip — Phase 1 Kubernetes Pod Sidecar Manifest (Production)
+# Includes K8s liveness/readiness probes (/healthz, /readyz) and OpenMetrics
+# scraping (/metrics on port 9091).
 # ============================================================================
 apiVersion: apps/v1
 kind: Deployment
@@ -20,8 +18,11 @@ spec:
     metadata:
       labels:
         app: app-with-lattice-chip
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+        prometheus.io/path: "/metrics"
     spec:
-      # Keep IPC namespace private to this pod (default, made explicit)
       hostIPC: false
       hostNetwork: false
       securityContext:
@@ -32,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: lattice-chip-sidecar
-          image: zerolabz/lattice-wire-chip:0.2.2
+          image: ghcr.io/bradglenn6/lattice-wire-chip:0.2.0
           imagePullPolicy: IfNotPresent
           args:
             - "--shm"
@@ -41,6 +42,24 @@ spec:
             - "16"
             - "--mlock-mb"
             - "64"
+            - "--metrics-port"
+            - "9091"
+          ports:
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            initialDelaySeconds: 1
+            periodSeconds: 5
           resources:
             requests:
               cpu: "500m"
@@ -53,7 +72,6 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-              # Needed only if node default RLIMIT_MEMLOCK < 64 MiB; drop if pre-configured
               add: ["IPC_LOCK"]
           volumeMounts:
             - name: lattice-shm
@@ -73,7 +91,6 @@ spec:
             - name: lattice-shm
               mountPath: /dev/shm
       volumes:
-        # Per-pod tmpfs for the 4 MiB SPSC ring + 16 MiB payload arena (never host /dev/shm)
         - name: lattice-shm
           emptyDir:
             medium: Memory
