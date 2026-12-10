@@ -1,10 +1,11 @@
 # ============================================================================
-# ZeroLabz Chip Foundry — Phase 1 CI/CD Pipeline
+# ZeroLabz Chip Foundry — CI/CD Pipeline
 # Place at: .github/workflows/chip-foundry.yml
 #
 # Consumes bradglenn6/lattice-wire-native as a read-only pinned checkout,
-# verifies the two-process /dev/shm IPC benchmark, generates a CycloneDX 1.7
-# CBOM, and publishes the distroless sidecar OCI image to GHCR.
+# verifies CTest + live /dev/shm IPC benchmark, lints & publishes the Helm
+# chart to GHCR OCI, generates a CycloneDX 1.7 CBOM, and publishes the
+# distroless OCI image to GHCR.
 # ============================================================================
 name: ZeroLabz Chip Foundry
 
@@ -72,8 +73,43 @@ jobs:
           wait $SHELL_PID 2>/dev/null || true
           exit $RC
 
+  helm-chart:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout foundry repository
+        uses: actions/checkout@v4
+
+      - name: Lint & render zerolabz-chip Helm chart (DaemonSet + Sidecar)
+        run: |
+          helm version
+          helm lint packaging/helm/zerolabz-chip
+          helm template zerolabz-chip packaging/helm/zerolabz-chip \
+            --set serviceMonitor.enabled=true > /tmp/rendered-daemonset.yaml
+          helm template zerolabz-chip packaging/helm/zerolabz-chip \
+            --set mode=sidecar \
+            --set serviceMonitor.enabled=true > /tmp/rendered-sidecar.yaml
+          grep -q "kind: DaemonSet" /tmp/rendered-daemonset.yaml
+          grep -q "kind: ServiceMonitor" /tmp/rendered-daemonset.yaml
+          grep -q "kind: Deployment" /tmp/rendered-sidecar.yaml
+          grep -q "kind: ServiceMonitor" /tmp/rendered-sidecar.yaml
+
+      - name: Package & push Helm chart to GHCR OCI (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          CHART_VER="${GITHUB_REF_NAME#v}"
+          helm package packaging/helm/zerolabz-chip \
+            --version "${CHART_VER}" \
+            --app-version "${CHART_VER}" \
+            -d /tmp/charts
+          echo "${GITHUB_TOKEN}" | helm registry login ghcr.io \
+            -u "${{ github.actor }}" --password-stdin
+          helm push "/tmp/charts/zerolabz-chip-${CHART_VER}.tgz" \
+            "oci://ghcr.io/${{ github.repository_owner }}/charts"
+
   cbom-and-oci:
-    needs: build-and-verify
+    needs: [build-and-verify, helm-chart]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
