@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZeroLabz Chip Foundry — Interactive 3D Software Chip Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: #070b14;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    input[type="range"] {
+      accent-color: #22d3ee;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 3px;
+    }
+    #viewport-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      cursor: grab;
+    }
+    #viewport-container canvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen bg-[#070b14] text-slate-100">
+  <!-- Top Bar -->
+  <header class="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-slate-800/90 bg-slate-950/90 shrink-0">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center text-slate-950 font-bold text-sm shrink-0">
+        ZL
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white truncate">
+            ZeroLabz Chip Foundry 3D Studio
+          </h1>
+          <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+            v0.3.1 · ABI 1.0
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 truncate">
+          Interactive 3D Software Chip Architect · ML-KEM-512 + ChaCha20-Poly1305 + AVX2 SIMD
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button id="btn-cam-iso" type="button" class="px-2.5 py-1.5 text-xs rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Iso
+      </button>
+      <button id="btn-cam-top" type="button" class="px-2.5 py-1.5 text-xs rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Top Die
+      </button>
+      <button id="btn-cam-bus" type="button" class="hidden sm:inline-flex px-2.5 py-1.5 text-xs rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+        Ring Bus
+      </button>
+      <button id="btn-toggle-sim" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition">
+        Live Flow: ON
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+    <!-- Left Sidebar: Chip Configurator -->
+    <aside class="w-full lg:w-72 xl:w-80 border-b lg:border-b-0 lg:border-r border-slate-800/90 bg-slate-950/75 p-3.5 overflow-y-auto scrollbar-thin shrink-0 space-y-4 max-h-64 lg:max-h-none">
+      <!-- Deployment Shell Mode -->
+      <section>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Deployment Shell</h2>
+          <span id="badge-phase" class="text-[11px] font-mono text-cyan-300">Phase 2</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Deployment Mode">
+          <button data-mode="sidecar" type="button" class="mode-btn px-2 py-2 rounded-md text-xs font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 transition">
+            Sidecar
+          </button>
+          <button data-mode="daemonset" type="button" class="mode-btn px-2 py-2 rounded-md text-xs font-medium border border-cyan-400/70 bg-cyan-500/20 text-cyan-200 transition">
+            DaemonSet
+          </button>
+          <button data-mode="firecracker" type="button" class="mode-btn px-2 py-2 rounded-md text-xs font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 transition">
+            vHSM
+          </button>
+        </div>
+        <p id="mode-summary" class="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
+          Per-pod sealed <code class="text-cyan-300">memfd</code> over UDS <code class="text-cyan-300">SCM_RIGHTS</code>; zero shared <code class="text-slate-300">/dev/shm</code>.
+        </p>
+      </section>
+
+      <!-- Swappable Compute / Crypto Cores -->
+      <section class="pt-3 border-t border-slate-800/80">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Swappable Die Cores</h2>
+        <div class="space-y-2">
+          <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900/90 border border-slate-800 cursor-pointer hover:border-cyan-500/40">
+            <div class="min-w-0 pr-2">
+              <div class="text-xs font-medium text-slate-100 font-mono">@zerolabz/wire</div>
+              <div class="text-[11px] text-slate-400">ML-KEM-512 + ChaCha20-Poly1305</div>
+            </div>
+            <input id="chk-wire" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded" />
+          </label>
+          <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900/90 border border-slate-800 cursor-pointer hover:border-emerald-500/40">
+            <div class="min-w-0 pr-2">
+              <div class="text-xs font-medium text-slate-100 font-mono">@zerolabz/lattice-core</div>
+              <div class="text-[11px] text-slate-400">AVX2 SIMD Barrier &amp; Manifold</div>
+            </div>
+            <input id="chk-lattice" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded" />
+          </label>
+          <label class="flex items-center justify-between p-2 rounded-lg bg-slate-900/90 border border-slate-800 cursor-pointer hover:border-amber-500/40">
+            <div class="min-w-0 pr-2">
+              <div class="text-xs font-medium text-slate-100 font-mono">Prometheus ServiceMonitor</div>
+              <div class="text-[11px] text-slate-400">OpenMetrics :9091 + K8s probes</div>
+            </div>
+            <input id="chk-servicemonitor" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
+          </label>
+        </div>
+      </section>
+
+      <!-- Hardware-Analog Sliders -->
+      <section class="pt-3 border-t border-slate-800/80 space-y-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Geometry &amp; Memory Budgets</h2>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Exploded Layer View</span>
+            <span id="val-explode" class="font-mono text-cyan-300">20%</span>
+          </div>
+          <input id="slider-explode" type="range" min="0" max="100" value="20" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Shared Arena Size</span>
+            <span id="val-arena" class="font-mono text-cyan-300">16 MiB</span>
+          </div>
+          <input id="slider-arena" type="range" min="4" max="64" step="4" value="16" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">mlock Secret Budget</span>
+            <span id="val-mlock" class="font-mono text-amber-300">128 MiB</span>
+          </div>
+          <input id="slider-mlock" type="range" min="32" max="256" step="32" value="128" class="w-full" />
+        </div>
+
+        <div id="row-max-clients">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Max Pod Clients</span>
+            <span id="val-clients" class="font-mono text-emerald-300">64</span>
+          </div>
+          <input id="slider-clients" type="range" min="8" max="128" step="8" value="64" class="w-full" />
+        </div>
+      </section>
+
+      <!-- Fault Injection & Live Control Actions -->
+      <section class="pt-3 border-t border-slate-800/80 space-y-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Security Drills</h2>
+        <button id="btn-rotate-epoch" type="button" class="w-full py-2 px-3 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition flex items-center justify-between">
+          <span>POST /v1/rotate-epoch</span>
+          <span id="btn-epoch-badge" class="font-mono text-[11px] bg-amber-500/20 px-1.5 py-0.5 rounded">Epoch 1</span>
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-inject-replay" type="button" class="py-2 px-2 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/35 transition">
+            Inject Replay (-8)
+          </button>
+          <button id="btn-inject-tamper" type="button" class="py-2 px-2 rounded-lg text-xs font-medium bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 border border-orange-500/35 transition">
+            Tamper Tag (-7)
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center: 3D Three.js Chip Canvas -->
+    <section class="relative flex-1 min-h-[300px] bg-radial from-slate-900 to-[#060912] overflow-hidden">
+      <div id="viewport-container" class="w-full h-full"></div>
+
+      <!-- HUD Overlay Top-Left -->
+      <div class="pointer-events-none absolute top-3 left-3 flex flex-wrap gap-2">
+        <div class="glass-panel rounded-lg px-3 py-1.5 text-xs">
+          <span class="text-slate-400">Verified IPC p50:</span>
+          <span class="font-mono text-cyan-300 font-semibold ml-1">1.43 µs</span>
+          <span class="text-[10px] text-emerald-400 ml-1">(4.6x vs N-API)</span>
+        </div>
+        <div class="glass-panel rounded-lg px-3 py-1.5 text-xs">
+          <span class="text-slate-400">Frames:</span>
+          <span id="hud-frames" class="font-mono text-white font-semibold ml-1">0</span>
+        </div>
+        <div class="glass-panel rounded-lg px-3 py-1.5 text-xs">
+          <span class="text-slate-400">Epoch:</span>
+          <span id="hud-epoch" class="font-mono text-amber-300 font-semibold ml-1">1</span>
+        </div>
+      </div>
+
+      <!-- Event Toast Banner -->
+      <div id="toast-banner" class="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full text-xs font-mono border opacity-0 transition-opacity duration-300 bg-slate-900/95 border-cyan-500/50 text-cyan-200 shadow-lg">
+        Ready
+      </div>
+
+      <!-- Bottom Hint Bar -->
+      <div class="pointer-events-none absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] text-slate-400">
+        <span class="glass-panel px-2.5 py-1 rounded-md">
+          Drag to orbit · Scroll to zoom · Click any 3D chip block to inspect
+        </span>
+        <span id="hud-selected" class="hidden sm:inline-block glass-panel px-2.5 py-1 rounded-md font-mono text-cyan-300">
+          Selected: mlock Secret Vault
+        </span>
+      </div>
+    </section>
+
+    <!-- Right Sidebar: Inspector / Metrics / Export -->
+    <aside class="w-full lg:w-80 xl:w-96 border-t lg:border-t-0 lg:border-l border-slate-800/90 bg-slate-950/80 flex flex-col min-h-0 shrink-0 max-h-72 lg:max-h-none">
+      <!-- Tabs -->
+      <div class="flex border-b border-slate-800 shrink-0">
+        <button data-tab="inspector" type="button" class="tab-btn flex-1 py-2.5 text-xs font-semibold text-cyan-300 border-b-2 border-cyan-400 bg-slate-900/50 transition">
+          Inspector
+        </button>
+        <button data-tab="metrics" type="button" class="tab-btn flex-1 py-2.5 text-xs font-medium text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">
+          /metrics
+        </button>
+        <button data-tab="export" type="button" class="tab-btn flex-1 py-2.5 text-xs font-medium text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">
+          Export
+        </button>
+      </div>
+
+      <!-- Tab Content -->
+      <div class="flex-1 overflow-y-auto scrollbar-thin p-3.5">
+        <!-- Tab 1: Component Inspector -->
+        <div id="tab-inspector" class="space-y-3">
+          <div class="p-3 rounded-lg bg-slate-900/90 border border-slate-800">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <h3 id="insp-title" class="text-sm font-semibold text-white">mlock Secret Vault</h3>
+              <span id="insp-tag" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                ISOLATED
+              </span>
+            </div>
+            <p id="insp-desc" class="text-xs text-slate-300 leading-relaxed">
+              Process-private page-locked memory (mlock + MADV_DONTDUMP on Linux, VirtualLock on Windows) holding EpochKeyManager ML-KEM-512 secret keys and OneRttSession ChaCha20-Poly1305 keys. Zero keys ever enter /dev/shm or the V8 heap.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2" id="insp-specs"></div>
+
+          <div>
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Quick Select Die Layer</h4>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-select="vault" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-amber-300 font-mono">
+                mlock Vault
+              </button>
+              <button data-select="wire" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-cyan-300 font-mono">
+                @zerolabz/wire
+              </button>
+              <button data-select="lattice" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-emerald-300 font-mono">
+                lattice-core
+              </button>
+              <button data-select="ring" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-sky-300 font-mono">
+                SPSC Ring Bus
+              </button>
+              <button data-select="shell" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-indigo-300 font-mono">
+                Host Shell
+              </button>
+              <button data-select="control" type="button" class="select-part-btn text-left px-2.5 py-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] text-purple-300 font-mono">
+                Control :9091
+              </button>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/80">
+            <div class="text-[11px] font-semibold text-slate-300 mb-1">Security Event Log</div>
+            <div id="event-log" class="space-y-1 font-mono text-[10px] text-slate-400 max-h-28 overflow-y-auto scrollbar-thin">
+              <div>[init] chip_abi v1.0 initialized · epoch=1</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Live OpenMetrics -->
+        <div id="tab-metrics" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Frames Processed</div>
+              <div id="m-frames" class="text-base font-mono font-semibold text-cyan-300">0</div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Active Epoch</div>
+              <div id="m-epoch" class="text-base font-mono font-semibold text-amber-300">1</div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Replay Dropped</div>
+              <div id="m-replay" class="text-base font-mono font-semibold text-rose-400">0</div>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800">
+              <div class="text-[10px] text-slate-400 uppercase">Auth Failed</div>
+              <div id="m-auth" class="text-base font-mono font-semibold text-orange-400">0</div>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-mono text-slate-400">GET :9091/metrics (Simulated)</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">200 OK</span>
+            </div>
+            <pre id="openmetrics-pre" class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-slate-300 overflow-x-auto leading-relaxed whitespace-pre"></pre>
+          </div>
+        </div>
+
+        <!-- Tab 3: Export Deployable Config -->
+        <div id="tab-export" class="hidden space-y-3">
+          <div class="flex gap-1.5">
+            <button data-export="helm" type="button" class="export-fmt-btn flex-1 py-1.5 px-2 rounded text-[11px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-500/40">
+              Helm values.yaml
+            </button>
+            <button data-export="ts" type="button" class="export-fmt-btn flex-1 py-1.5 px-2 rounded text-[11px] font-mono bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200">
+              chip-client TS
+            </button>
+            <button data-export="xr" type="button" class="export-fmt-btn flex-1 py-1.5 px-2 rounded text-[11px] font-mono bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200">
+              XR Blocks
+            </button>
+          </div>
+          <pre id="export-code" class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-cyan-100 overflow-x-auto leading-relaxed whitespace-pre max-h-72 overflow-y-auto scrollbar-thin"></pre>
+          <div class="flex gap-2">
+            <button id="btn-copy-export" type="button" class="flex-1 py-2 px-3 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/40 transition">
+              Copy Config
+            </button>
+            <button id="btn-download-export" type="button" class="flex-1 py-2 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+              Download File
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (function () {
+      // ---------------------------------------------------------------------
+      // Application State (grounded in zerolabz-chip-foundry v0.3.1)
+      // ---------------------------------------------------------------------
+      const state = {
+        mode: 'daemonset', // 'sidecar' | 'daemonset' | 'firecracker'
+        wireEnabled: true,
+        latticeEnabled: true,
+        serviceMonitor: true,
+        explode: 0.2,
+        arenaMb: 16,
+        mlockMb: 128,
+        maxClients: 64,
+        liveFlow: true,
+        selectedPart: 'vault',
+        activeTab: 'inspector',
+        exportFmt: 'helm',
+        metrics: {
+          framesProcessed: 12480,
+          authFailed: 0,
+          replayDropped: 0,
+          oobRejected: 0,
+          epochRotations: 0,
+          activeEpoch: 1,
+          activeSessions: 12
+        }
+      };
+
+      const PART_METADATA = {
+        vault: {
+          title: 'mlock Secret Vault',
+          tag: 'ISOLATED',
+          tagClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+          desc: 'Process-private page-locked memory (mlock + MADV_DONTDUMP on Linux, VirtualLock on Windows) holding EpochKeyManager ML-KEM-512 secret keys and OneRttSession ChaCha20-Poly1305 keys. Zero keys ever enter /dev/shm or V8 heap.',
+          specs: [
+            ['Key Material', 'ML-KEM-512 (1632 B sk)'],
+            ['Session Keys', 'ChaCha20-Poly1305 (32 B)'],
+            ['Core Dump Guard', 'MADV_DONTDUMP'],
+            ['Rotation API', 'POST /v1/rotate-epoch']
+          ]
+        },
+        wire: {
+          title: '@zerolabz/wire v0.2.2 Core',
+          tag: 'PQC ENGINE',
+          tagClass: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
+          desc: 'Out-of-tree C++20 adapter wrapping bradglenn6/lattice-wire-native with zero upstream changes. Enforces SPEC-LATTICE-WIRE-02 812-byte AAD binding and two-phase inspect-then-commit anti-replay.',
+          specs: [
+            ['KEM Spec', 'FIPS 203 ML-KEM-512'],
+            ['AEAD Cipher', 'Monocypher ChaCha20-Poly1305'],
+            ['AAD Binding', '812 bytes strict'],
+            ['Verified p50', '1.43 µs (10k iters)']
+          ]
+        },
+        lattice: {
+          title: '@zerolabz/lattice-core v1.0.3',
+          tag: 'AVX2 SIMD',
+          tagClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+          desc: 'Header-only SIMD guardrail adapter exposing verify_simd_barrier and StatelessSubMicroMapper<64,16> orthogonal manifold projection with strict 32-byte AVX2 alignment guards.',
+          specs: [
+            ['Opcodes', '0x0005 Barrier / 0x0006 Proj'],
+            ['Alignment', '32-byte AVX2 / FMA'],
+            ['Mapper Shape', '64 -> 16 float32'],
+            ['Upstream Edits', 'Zero (header-only)']
+          ]
+        },
+        ring: {
+          title: '65,536-Slot SPSC Ring Bus',
+          tag: 'ZERO-COPY IPC',
+          tagClass: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+          desc: 'Lock-free 3-cache-line ShmRingHeader (192 B) paired with 64-byte aligned chip_frame_desc_t descriptors. Offsets are bounds-checked against the mapped arena on every batch.',
+          specs: [
+            ['Slot Count', '65,536 (power of 2)'],
+            ['Descriptor', '64 B (exact cache line)'],
+            ['Magic / ABI', '0x5A4C5231 / v1.0'],
+            ['Wakeup', 'Spin + futex / poll']
+          ]
+        },
+        shell: {
+          title: 'Hardened Host Shell',
+          tag: 'DISTROLESS',
+          tagClass: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
+          desc: 'Non-root gcr.io/distroless/cc-debian12:nonroot (UID 65532) runtime with readOnlyRootFilesystem and capabilities dropped to IPC_LOCK only. Ships Sidecar, DaemonSet, and UDP gateway binaries.',
+          specs: [
+            ['OCI Image', 'ghcr.io/bradglenn6/lattice-wire-chip'],
+            ['Helm Chart', 'oci://ghcr.io/bradglenn6/charts'],
+            ['UID / Seccomp', '65532 / RuntimeDefault'],
+            ['CBOM', 'CycloneDX 1.7']
+          ]
+        },
+        control: {
+          title: 'OpenMetrics & Probe Plane',
+          tag: 'PORT 9091',
+          tagClass: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
+          desc: 'Zero-dependency Linux HTTP server (chip_metrics_http.h) serving Kubernetes liveness/readiness probes, Prometheus OpenMetrics scraping, and live epoch rotation.',
+          specs: [
+            ['Liveness', 'GET /healthz (200 ok)'],
+            ['Readiness', 'GET /readyz (200 ready)'],
+            ['Telemetry', 'GET /metrics (OpenMetrics)'],
+            ['SDK Client', '@zerolabz/chip-client@0.1.0']
+          ]
+        }
+      };
+
+      // ---------------------------------------------------------------------
+      // Three.js Scene Setup
+      // ---------------------------------------------------------------------
+      const container = document.getElementById('viewport-container');
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x070b14, 0.032);
+
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x94a3b8, 0.55));
+      const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.15);
+      keyLight.position.set(8, 14, 9);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const rimCyan = new THREE.PointLight(0x22d3ee, 1.4, 24);
+      rimCyan.position.set(-7, 5, -6);
+      scene.add(rimCyan);
+
+      const rimAmber = new THREE.PointLight(0xf59e0b, 1.1, 20);
+      rimAmber.position.set(6, 4, -5);
+      scene.add(rimAmber);
+
+      // Subtle PCB Grid Floor
+      const grid = new THREE.GridHelper(26, 26, 0x1e293b, 0x0f172a);
+      grid.position.y = -1.6;
+      scene.add(grid);
+
+      // Root group & clickable registry
+      const chipRoot = new THREE.Group();
+      scene.add(chipRoot);
+      const clickTargets = [];
+
+      function tagPart(mesh, partId) {
+        mesh.userData.partId = partId;
+        clickTargets.push(mesh);
+        return mesh;
+      }
+
+      // Layer 0: Host Shell Substrate
+      const shellGroup = new THREE.Group();
+      chipRoot.add(shellGroup);
+
+      const substrateMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        metalness: 0.65,
+        roughness: 0.35,
+        emissive: 0x081326,
+        emissiveIntensity: 0.5
+      });
+      const substrate = tagPart(new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.36, 6.8), substrateMat), 'shell');
+      substrate.receiveShadow = true;
+      shellGroup.add(substrate);
+
+      const rimFrameMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        metalness: 0.85,
+        roughness: 0.2,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.35
+      });
+      const rimEdgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(6.92, 0.4, 6.92));
+      const rimLines = new THREE.LineSegments(
+        rimEdgeGeo,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
+      );
+      shellGroup.add(rimLines);
+
+      // Pin array / Pod connectors around substrate perimeter
+      const podConnectors = new THREE.Group();
+      shellGroup.add(podConnectors);
+      const pinGeo = new THREE.BoxGeometry(0.16, 0.16, 0.45);
+      const pinMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.6,
+        metalness: 0.8,
+        roughness: 0.2
+      });
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2;
+        const pin = new THREE.Mesh(pinGeo, pinMat);
+        pin.position.set(Math.cos(angle) * 3.65, 0, Math.sin(angle) * 3.65);
+        pin.rotation.y = -angle + Math.PI / 2;
+        podConnectors.add(pin);
+      }
+
+      // Layer 1: 65,536-Slot SPSC Ring Bus
+      const ringGroup = new THREE.Group();
+      chipRoot.add(ringGroup);
+
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        metalness: 0.7,
+        roughness: 0.2,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.55
+      });
+      const ringTorus = tagPart(new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.11, 16, 72), ringMat), 'ring');
+      ringTorus.rotation.x = Math.PI / 2;
+      ringGroup.add(ringTorus);
+
+      const ringInner = tagPart(
+        new THREE.Mesh(
+          new THREE.TorusGeometry(2.15, 0.04, 12, 64),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x22d3ee, emissiveIntensity: 0.6 })
+        ),
+        'ring'
+      );
+      ringInner.rotation.x = Math.PI / 2;
+      ringGroup.add(ringInner);
+
+      // Animated data-plane frame packets along SPSC ring
+      const packets = [];
+      const pktGeo = new THREE.BoxGeometry(0.14, 0.14, 0.26);
+      for (let i = 0; i < 18; i++) {
+        const pMat = new THREE.MeshStandardMaterial({
+          color: 0x67e8f9,
+          emissive: 0x22d3ee,
+          emissiveIntensity: 1.1
+        });
+        const pkt = new THREE.Mesh(pktGeo, pMat);
+        pkt.userData.angle = (i / 18) * Math.PI * 2;
+        pkt.userData.speed = 0.9 + (i % 3) * 0.15;
+        ringGroup.add(pkt);
+        packets.push(pkt);
+      }
+
+      // Fault alert ring (flashes red/orange on replay or tamper injection)
+      const faultGateMat = new THREE.MeshBasicMaterial({
+        color: 0xf43f5e,
+        transparent: true,
+        opacity: 0
+      });
+      const faultGate = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.22, 12, 64), faultGateMat);
+      faultGate.rotation.x = Math.PI / 2;
+      ringGroup.add(faultGate);
+
+      // Layer 2: Swappable Compute Cores (@zerolabz/wire + @zerolabz/lattice-core + Control Plane)
+      const coresGroup = new THREE.Group();
+      chipRoot.add(coresGroup);
+
+      // @zerolabz/wire Core
+      const wireGroup = new THREE.Group();
+      wireGroup.position.set(-1.05, 0, 0);
+      coresGroup.add(wireGroup);
+
+      const wireMat = new THREE.MeshStandardMaterial({
+        color: 0x0e7490,
+        metalness: 0.75,
+        roughness: 0.25,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.35
+      });
+      const wireDie = tagPart(new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 2.35), wireMat), 'wire');
+      wireGroup.add(wireDie);
+
+      for (let r = -1; r <= 1; r++) {
+        const bank = tagPart(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(1.4, 0.12, 0.42),
+            new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.5 })
+          ),
+          'wire'
+        );
+        bank.position.set(0, 0.26, r * 0.68);
+        wireGroup.add(bank);
+      }
+
+      // @zerolabz/lattice-core Core
+      const latticeGroup = new THREE.Group();
+      latticeGroup.position.set(1.05, 0, 0);
+      coresGroup.add(latticeGroup);
+
+      const latticeMat = new THREE.MeshStandardMaterial({
+        color: 0x047857,
+        metalness: 0.75,
+        roughness: 0.25,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.35
+      });
+      const latticeDie = tagPart(new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 2.35), latticeMat), 'lattice');
+      latticeGroup.add(latticeDie);
+
+      for (let c = -1; c <= 1; c++) {
+        const lane = tagPart(
+          new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 0.14, 1.9),
+            new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.55 })
+          ),
+          'lattice'
+        );
+        lane.position.set(c * 0.52, 0.26, 0);
+        latticeGroup.add(lane);
+      }
+
+      // OpenMetrics Control Module (:9091)
+      const controlGroup = new THREE.Group();
+      controlGroup.position.set(0, 0, -2.55);
+      coresGroup.add(controlGroup);
+
+      const ctrlBox = tagPart(
+        new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.36, 0.65),
+          new THREE.MeshStandardMaterial({
+            color: 0x581c87,
+            metalness: 0.6,
+            roughness: 0.3,
+            emissive: 0xa855f7,
+            emissiveIntensity: 0.45
+          })
+        ),
+        'control'
+      );
+      controlGroup.add(ctrlBox);
+
+      // Layer 3: Isolated mlock / MADV_DONTDUMP Secret Vault
+      const vaultGroup = new THREE.Group();
+      chipRoot.add(vaultGroup);
+
+      const vaultCoreMat = new THREE.MeshStandardMaterial({
+        color: 0x78350f,
+        metalness: 0.85,
+        roughness: 0.18,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.55
+      });
+      const vaultCore = tagPart(new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), vaultCoreMat), 'vault');
+      vaultGroup.add(vaultCore);
+
+      const vaultCage = tagPart(
+        new THREE.Mesh(
+          new THREE.BoxGeometry(1.65, 1.05, 1.65),
+          new THREE.MeshStandardMaterial({
+            color: 0xfbbf24,
+            metalness: 0.5,
+            roughness: 0.15,
+            transparent: true,
+            opacity: 0.22,
+            emissive: 0xd97706,
+            emissiveIntensity: 0.25
+          })
+        ),
+        'vault'
+      );
+      vaultGroup.add(vaultCage);
+
+      const vaultWire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.68, 1.08, 1.68)),
+        new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.9 })
+      );
+      vaultGroup.add(vaultWire);
+
+      // Orbit Camera Controller (Zero external OrbitControls dependency)
+      const camState = {
+        theta: Math.PI / 4,
+        phi: 1.05,
+        radius: 11.2,
+        targetTheta: Math.PI / 4,
+        targetPhi: 1.05,
+        targetRadius: 11.2,
+        dragging: false,
+        moved: false,
+        lastX: 0,
+        lastY: 0
+      };
+
+      function updateCamera(dt) {
+        const lerp = Math.min(1, dt * 8);
+        camState.theta += (camState.targetTheta - camState.theta) * lerp;
+        camState.phi += (camState.targetPhi - camState.phi) * lerp;
+        camState.radius += (camState.targetRadius - camState.radius) * lerp;
+
+        const yOff = state.explode * 0.95;
+        camera.position.set(
+          camState.radius * Math.sin(camState.phi) * Math.sin(camState.theta),
+          camState.radius * Math.cos(camState.phi) + yOff,
+          camState.radius * Math.sin(camState.phi) * Math.cos(camState.theta)
+        );
+        camera.lookAt(0, yOff, 0);
+      }
+
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        camState.dragging = true;
+        camState.moved = false;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!camState.dragging) return;
+        const dx = e.clientX - camState.lastX;
+        const dy = e.clientY - camState.lastY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) camState.moved = true;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        camState.targetTheta -= dx * 0.007;
+        camState.targetPhi = Math.max(0.22, Math.min(1.48, camState.targetPhi - dy * 0.007));
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        if (camState.dragging && !camState.moved) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          if (
+            e.clientX >= rect.left &&
+            e.clientX <= rect.right &&
+            e.clientY >= rect.top &&
+            e.clientY <= rect.bottom
+          ) {
+            pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(clickTargets, false);
+            if (hits.length > 0 && hits[0].object.userData.partId) {
+              selectPart(hits[0].object.userData.partId);
+            }
+          }
+        }
+        camState.dragging = false;
+      });
+
+      renderer.domElement.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          camState.targetRadius = Math.max(5.5, Math.min(20, camState.targetRadius + e.deltaY * 0.008));
+        },
+        { passive: false }
+      );
+
+      function resizeRenderer() {
+        const w = Math.max(container.clientWidth, 1);
+        const h = Math.max(container.clientHeight, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+      window.addEventListener('resize', resizeRenderer);
+      resizeRenderer();
+
+      // ---------------------------------------------------------------------
+      // Animation Loop
+      // ---------------------------------------------------------------------
+      let vaultSpinBoost = 0;
+      let faultFlash = 0;
+      let lastTime = performance.now();
+      let metricsTickAccum = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        // Smooth exploded-layer heights
+        const exp = state.explode;
+        shellGroup.position.y = 0;
+        ringGroup.position.y = 0.28 + exp * 0.75;
+        coresGroup.position.y = 0.56 + exp * 1.65;
+        vaultGroup.position.y = 1.45 + exp * 2.75;
+
+        // Scale vault subtly with mlock budget
+        const vaultScale = 0.85 + (state.mlockMb / 256) * 0.32;
+        vaultGroup.scale.setScalar(vaultScale);
+
+        // Toggle core visibility & opacity
+        wireGroup.visible = state.wireEnabled;
+        latticeGroup.visible = state.latticeEnabled;
+        controlGroup.visible = state.serviceMonitor;
+
+        // Update perimeter pod connectors by mode & maxClients
+        const visiblePins =
+          state.mode === 'sidecar'
+            ? 2
+            : state.mode === 'firecracker'
+              ? 4
+              : Math.max(4, Math.min(16, Math.round((state.maxClients / 128) * 16)));
+        podConnectors.children.forEach((pin, idx) => {
+          pin.visible = idx < visiblePins;
+        });
+
+        // Animate SPSC ring packets
+        const speedMult = state.liveFlow ? 1.0 : 0.0;
+        packets.forEach((pkt) => {
+          pkt.userData.angle += dt * pkt.userData.speed * speedMult;
+          const a = pkt.userData.angle;
+          pkt.position.set(Math.cos(a) * 2.55, 0, Math.sin(a) * 2.55);
+          pkt.rotation.y = -a;
+          pkt.visible = state.wireEnabled || state.latticeEnabled;
+        });
+
+        // Animate mlock Vault crystal rotation (boosted on epoch rotation)
+        vaultSpinBoost = Math.max(0, vaultSpinBoost - dt * 4.5);
+        vaultCore.rotation.y += dt * (0.7 + vaultSpinBoost * 3.5);
+        vaultCore.rotation.x += dt * (0.3 + vaultSpinBoost * 1.8);
+        vaultCoreMat.emissiveIntensity = 0.5 + vaultSpinBoost * 0.8;
+
+        // Fault gate flash decay
+        if (faultFlash > 0) {
+          faultFlash = Math.max(0, faultFlash - dt * 2.2);
+          faultGateMat.opacity = faultFlash * 0.85;
+        }
+
+        // Increment live simulated frames
+        if (state.liveFlow && (state.wireEnabled || state.latticeEnabled)) {
+          metricsTickAccum += dt;
+          if (metricsTickAccum >= 0.25) {
+            metricsTickAccum = 0;
+            const delta = (state.wireEnabled ? 18 : 0) + (state.latticeEnabled ? 11 : 0);
+            state.metrics.framesProcessed += delta;
+            renderMetrics();
+          }
+        }
+
+        updateCamera(dt);
+        renderer.render(scene, camera);
+      }
+
+      // ---------------------------------------------------------------------
+      // UI Rendering & Export Generators
+      // ---------------------------------------------------------------------
+      let toastTimer = null;
+      function showToast(msg, tone) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.className =
+          'pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full text-xs font-mono border transition-opacity duration-300 shadow-lg ' +
+          (tone === 'danger'
+            ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
+            : tone === 'amber'
+              ? 'bg-amber-950/95 border-amber-500/60 text-amber-200'
+              : 'bg-slate-900/95 border-cyan-500/50 text-cyan-200');
+        el.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.style.opacity = '0';
+        }, 2200);
+      }
+
+      function appendLog(line) {
+        const log = document.getElementById('event-log');
+        const div = document.createElement('div');
+        div.textContent = line;
+        log.prepend(div);
+        while (log.children.length > 20) log.removeChild(log.lastChild);
+      }
+
+      function selectPart(partId) {
+        const meta = PART_METADATA[partId];
+        if (!meta) return;
+        state.selectedPart = partId;
+        document.getElementById('insp-title').textContent = meta.title;
+        const tagEl = document.getElementById('insp-tag');
+        tagEl.textContent = meta.tag;
+        tagEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded border ' + meta.tagClass;
+        document.getElementById('insp-desc').textContent = meta.desc;
+        document.getElementById('hud-selected').textContent = 'Selected: ' + meta.title;
+
+        const specsEl = document.getElementById('insp-specs');
+        specsEl.innerHTML = meta.specs
+          .map(
+            ([k, v]) =>
+              '<div class="p-2 rounded bg-slate-900/90 border border-slate-800">' +
+              '<div class="text-[10px] text-slate-400">' + k + '</div>' +
+              '<div class="text-[11px] font-mono text-slate-100 mt-0.5 truncate">' + v + '</div>' +
+              '</div>'
+          )
+          .join('');
+      }
+
+      function renderMetrics() {
+        const m = state.metrics;
+        const lockedBytes = state.mlockMb * 1024 * 1024;
+        document.getElementById('hud-frames').textContent = m.framesProcessed.toLocaleString();
+        document.getElementById('hud-epoch').textContent = String(m.activeEpoch);
+        document.getElementById('btn-epoch-badge').textContent = 'Epoch ' + m.activeEpoch;
+        document.getElementById('m-frames').textContent = m.framesProcessed.toLocaleString();
+        document.getElementById('m-epoch').textContent = String(m.activeEpoch);
+        document.getElementById('m-replay').textContent = String(m.replayDropped);
+        document.getElementById('m-auth').textContent = String(m.authFailed);
+
+        const chipName = state.wireEnabled ? 'zerolabz-wire-chip' : 'zerolabz-lattice-core-chip';
+        const openMetrics = [
+          '# HELP zerolabz_chip_frames_processed_total Total frames processed by software chip',
+          '# TYPE zerolabz_chip_frames_processed_total counter',
+          'zerolabz_chip_frames_processed_total{chip="' + chipName + '",version="0.3.1"} ' + m.framesProcessed,
+          '# HELP zerolabz_chip_frames_auth_failed_total Total frames rejected by AEAD or barrier auth',
+          '# TYPE zerolabz_chip_frames_auth_failed_total counter',
+          'zerolabz_chip_frames_auth_failed_total{chip="' + chipName + '"} ' + m.authFailed,
+          '# HELP zerolabz_chip_frames_replay_dropped_total Total frames dropped by two-phase anti-replay',
+          '# TYPE zerolabz_chip_frames_replay_dropped_total counter',
+          'zerolabz_chip_frames_replay_dropped_total{chip="' + chipName + '"} ' + m.replayDropped,
+          '# HELP zerolabz_chip_epoch_rotations_total Total ML-KEM epoch rotations performed',
+          '# TYPE zerolabz_chip_epoch_rotations_total counter',
+          'zerolabz_chip_epoch_rotations_total{chip="' + chipName + '"} ' + m.epochRotations,
+          '# HELP zerolabz_chip_active_epoch Current active ML-KEM epoch ID',
+          '# TYPE zerolabz_chip_active_epoch gauge',
+          'zerolabz_chip_active_epoch{chip="' + chipName + '"} ' + m.activeEpoch,
+          '# HELP zerolabz_chip_locked_secret_bytes Page-aligned mlock secret bytes held by chip',
+          '# TYPE zerolabz_chip_locked_secret_bytes gauge',
+          'zerolabz_chip_locked_secret_bytes{chip="' + chipName + '"} ' + lockedBytes,
+          '# EOF'
+        ].join('\n');
+        document.getElementById('openmetrics-pre').textContent = openMetrics;
+      }
+
+      function generateExportText() {
+        if (state.exportFmt === 'helm') {
+          const helmMode = state.mode === 'sidecar' ? 'sidecar' : 'daemonset';
+          return [
+            '# Generated by ZeroLabz Chip Foundry 3D Studio',
+            '# Deploy: helm install zerolabz-chip oci://ghcr.io/bradglenn6/charts/zerolabz-chip --version 0.3.1 -f values.yaml',
+            'mode: ' + helmMode,
+            'image:',
+            '  repository: ghcr.io/bradglenn6/lattice-wire-chip',
+            '  tag: "0.3.1"',
+            'chip:',
+            '  arenaMb: ' + state.arenaMb,
+            '  mlockMb: ' + state.mlockMb,
+            '  maxClients: ' + state.maxClients,
+            '  sockPath: /run/zerolabz/chip.sock',
+            '  shmName: /zerolabz-lattice-chip0',
+            'metrics:',
+            '  enabled: ' + state.serviceMonitor,
+            '  port: 9091',
+            'serviceMonitor:',
+            '  enabled: ' + state.serviceMonitor,
+            '  interval: 15s'
+          ].join('\n');
+        }
+        if (state.exportFmt === 'ts') {
+          const connectLine =
+            state.mode === 'sidecar'
+              ? 'const chip = ChipClient.connectShm("/zerolabz-lattice-chip0");'
+              : 'const chip = ChipClient.connectUnix("/run/zerolabz/chip.sock");';
+          return [
+            '// npm install @zerolabz/chip-client',
+            'import { ChipClient, ChipControlClient, MLKEM512_PUBLIC_KEY_LEN, WIRE02_AAD_LEN } from "@zerolabz/chip-client";',
+            '',
+            connectLine,
+            'const peerEk = new Uint8Array(MLKEM512_PUBLIC_KEY_LEN);',
+            'const { sessionId } = chip.encapsulate(peerEk);',
+            'const aad = new Uint8Array(WIRE02_AAD_LEN);',
+            'const sealed = chip.seal1Rtt(sessionId, 1n, new TextEncoder().encode("payload"), aad);',
+            'const opened = chip.open1Rtt(sessionId, 1n, sealed, aad);',
+            'chip.close();',
+            '',
+            'const ctrl = new ChipControlClient("http://127.0.0.1:9091");',
+            'const { active_epoch } = await ctrl.rotateEpoch();'
+          ].join('\n');
+        }
+        return [
+          '// XR Blocks (google/xrblocks) Spatial Chip Die Script',
+          'import * as THREE from "three";',
+          'import * as xb from "xrblocks";',
+          '',
+          'class ZeroLabzChipXR extends xb.Script {',
+          '  init() {',
+          '    this.add(new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 2.2));',
+          '    this.vault = new THREE.Mesh(',
+          '      new THREE.OctahedronGeometry(0.18, 0),',
+          '      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706 })',
+          '    );',
+          '    this.vault.position.set(0, xb.user.height - 0.35, -xb.user.objectDistance);',
+          '    this.add(this.vault);',
+          '  }',
+          '  onSelectEnd() {',
+          '    // Trigger ML-KEM epoch rotation on pinch or desktop click',
+          '    this.vault.rotation.y += Math.PI / 2;',
+          '  }',
+          '}',
+          'xb.add(new ZeroLabzChipXR());',
+          'xb.init(new xb.Options());'
+        ].join('\n');
+      }
+
+      function renderExport() {
+        document.getElementById('export-code').textContent = generateExportText();
+      }
+
+      function applyModeUI() {
+        const modeMap = {
+          sidecar: {
+            phase: 'Phase 1',
+            color: 0x0ea5e9,
+            summary: 'Co-located pod container over POSIX /dev/shm 65,536-slot SPSC ring (1.43 µs p50).'
+          },
+          daemonset: {
+            phase: 'Phase 2',
+            color: 0x38bdf8,
+            summary: 'Per-pod sealed memfd over UDS SCM_RIGHTS; zero shared /dev/shm between tenants.'
+          },
+          firecracker: {
+            phase: 'Phase 3',
+            color: 0xa855f7,
+            summary: 'PID 1 Firecracker microVM virtual HSM over AF_VSOCK with hardware-enforced isolation.'
+          }
+        };
+        const info = modeMap[state.mode];
+        document.getElementById('badge-phase').textContent = info.phase;
+        document.getElementById('mode-summary').textContent = info.summary;
+        document.getElementById('row-max-clients').style.display = state.mode === 'daemonset' ? 'block' : 'none';
+        rimLines.material.color.setHex(info.color);
+        pinMat.color.setHex(info.color);
+
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          const active = btn.dataset.mode === state.mode;
+          btn.className = active
+            ? 'mode-btn px-2 py-2 rounded-md text-xs font-medium border border-cyan-400/70 bg-cyan-500/20 text-cyan-200 transition'
+            : 'mode-btn px-2 py-2 rounded-md text-xs font-medium border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 transition';
+        });
+        renderExport();
+      }
+
+      // ---------------------------------------------------------------------
+      // Event Listeners
+      // ---------------------------------------------------------------------
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          applyModeUI();
+          appendLog('[shell] switched deployment mode -> ' + state.mode);
+          showToast('Deployment mode: ' + state.mode.toUpperCase(), 'cyan');
+        });
+      });
+
+      document.getElementById('chk-wire').addEventListener('change', (e) => {
+        state.wireEnabled = e.target.checked;
+        renderMetrics();
+        renderExport();
+        appendLog('[core] @zerolabz/wire ' + (state.wireEnabled ? 'mounted' : 'unmounted'));
+      });
+
+      document.getElementById('chk-lattice').addEventListener('change', (e) => {
+        state.latticeEnabled = e.target.checked;
+        renderMetrics();
+        renderExport();
+        appendLog('[core] @zerolabz/lattice-core ' + (state.latticeEnabled ? 'mounted' : 'unmounted'));
+      });
+
+      document.getElementById('chk-servicemonitor').addEventListener('change', (e) => {
+        state.serviceMonitor = e.target.checked;
+        renderExport();
+        appendLog('[obs] ServiceMonitor :9091 ' + (state.serviceMonitor ? 'enabled' : 'disabled'));
+      });
+
+      document.getElementById('slider-explode').addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        state.explode = pct / 100;
+        document.getElementById('val-explode').textContent = pct + '%';
+      });
+
+      document.getElementById('slider-arena').addEventListener('input', (e) => {
+        state.arenaMb = Number(e.target.value);
+        document.getElementById('val-arena').textContent = state.arenaMb + ' MiB';
+        renderExport();
+      });
+
+      document.getElementById('slider-mlock').addEventListener('input', (e) => {
+        state.mlockMb = Number(e.target.value);
+        document.getElementById('val-mlock').textContent = state.mlockMb + ' MiB';
+        renderMetrics();
+        renderExport();
+      });
+
+      document.getElementById('slider-clients').addEventListener('input', (e) => {
+        state.maxClients = Number(e.target.value);
+        document.getElementById('val-clients').textContent = String(state.maxClients);
+        renderExport();
+      });
+
+      document.getElementById('btn-rotate-epoch').addEventListener('click', () => {
+        state.metrics.activeEpoch += 1;
+        state.metrics.epochRotations += 1;
+        vaultSpinBoost = 2.4;
+        renderMetrics();
+        selectPart('vault');
+        appendLog('[epoch] POST /v1/rotate-epoch -> active_epoch=' + state.metrics.activeEpoch);
+        showToast('ML-KEM Epoch Rotated -> Epoch ' + state.metrics.activeEpoch, 'amber');
+      });
+
+      document.getElementById('btn-inject-replay').addEventListener('click', () => {
+        state.metrics.replayDropped += 1;
+        faultGateMat.color.setHex(0xf43f5e);
+        faultFlash = 1.0;
+        renderMetrics();
+        selectPart('ring');
+        appendLog('[guard] CHIP_ERR_REPLAY_DETECTED (-8) dropped seq_no duplicate');
+        showToast('Replay Blocked: CHIP_ERR_REPLAY_DETECTED (-8)', 'danger');
+      });
+
+      document.getElementById('btn-inject-tamper').addEventListener('click', () => {
+        state.metrics.authFailed += 1;
+        faultGateMat.color.setHex(0xf97316);
+        faultFlash = 1.0;
+        renderMetrics();
+        selectPart('wire');
+        appendLog('[guard] CHIP_ERR_AUTH_FAILED (-7) Poly1305 tag mismatch');
+        showToast('Tamper Blocked: CHIP_ERR_AUTH_FAILED (-7)', 'danger');
+      });
+
+      document.getElementById('btn-toggle-sim').addEventListener('click', (e) => {
+        state.liveFlow = !state.liveFlow;
+        e.target.textContent = state.liveFlow ? 'Live Flow: ON' : 'Live Flow: PAUSED';
+        e.target.className = state.liveFlow
+          ? 'px-2.5 py-1.5 text-xs font-medium rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition'
+          : 'px-2.5 py-1.5 text-xs font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+      });
+
+      document.getElementById('btn-cam-iso').addEventListener('click', () => {
+        camState.targetTheta = Math.PI / 4;
+        camState.targetPhi = 1.05;
+        camState.targetRadius = 11.2;
+      });
+      document.getElementById('btn-cam-top').addEventListener('click', () => {
+        camState.targetTheta = 0;
+        camState.targetPhi = 0.25;
+        camState.targetRadius = 10.5;
+      });
+      document.getElementById('btn-cam-bus').addEventListener('click', () => {
+        camState.targetTheta = -Math.PI / 3;
+        camState.targetPhi = 1.28;
+        camState.targetRadius = 7.4;
+      });
+
+      document.querySelectorAll('.select-part-btn').forEach((btn) => {
+        btn.addEventListener('click', () => selectPart(btn.dataset.select));
+      });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            const active = b.dataset.tab === state.activeTab;
+            b.className = active
+              ? 'tab-btn flex-1 py-2.5 text-xs font-semibold text-cyan-300 border-b-2 border-cyan-400 bg-slate-900/50 transition'
+              : 'tab-btn flex-1 py-2.5 text-xs font-medium text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition';
+          });
+          document.getElementById('tab-inspector').classList.toggle('hidden', state.activeTab !== 'inspector');
+          document.getElementById('tab-metrics').classList.toggle('hidden', state.activeTab !== 'metrics');
+          document.getElementById('tab-export').classList.toggle('hidden', state.activeTab !== 'export');
+        });
+      });
+
+      document.querySelectorAll('.export-fmt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.exportFmt = btn.dataset.export;
+          document.querySelectorAll('.export-fmt-btn').forEach((b) => {
+            const active = b.dataset.export === state.exportFmt;
+            b.className = active
+              ? 'export-fmt-btn flex-1 py-1.5 px-2 rounded text-[11px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
+              : 'export-fmt-btn flex-1 py-1.5 px-2 rounded text-[11px] font-mono bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200';
+          });
+          renderExport();
+        });
+      });
+
+      document.getElementById('btn-copy-export').addEventListener('click', () => {
+        const text = generateExportText();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast('Copied to clipboard', 'cyan'),
+            () => fallbackCopy(text)
+          );
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Copied to clipboard', 'cyan');
+        } catch (err) {
+          showToast('Copy unavailable in preview', 'amber');
+        }
+        document.body.removeChild(ta);
+      }
+
+      document.getElementById('btn-download-export').addEventListener('click', () => {
+        const text = generateExportText();
+        const names = { helm: 'values.yaml', ts: 'chip-client-example.ts', xr: 'zerolabz-chip-xr.js' };
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = names[state.exportFmt] || 'zerolabz-chip.txt';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Downloaded ' + a.download, 'cyan');
+      });
+
+      // Initialize UI and start loop
+      selectPart('vault');
+      applyModeUI();
+      renderMetrics();
+      renderExport();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
