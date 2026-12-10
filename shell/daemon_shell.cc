@@ -7,10 +7,14 @@
  *   - Each memfd is sealed with F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL
  *     before handing the FD to the client, preventing malicious ftruncate()
  *     SIGBUS attacks against the host daemon.
+ *   - Optional zero-dependency Linux control & OpenMetrics HTTP server
+ *     (--metrics-port <port>) exposing /healthz, /readyz, /metrics, and
+ *     POST /v1/rotate-epoch.
  *   - Reuses chip_abi.h and wire_v02.cc verbatim with zero upstream changes.
  * ============================================================================ */
 
 #include "chip_abi.h"
+#include "chip_metrics_http.h"
 
 #include <atomic>
 #include <csignal>
@@ -259,10 +263,12 @@ bool peer_disconnected(int sock_fd) noexcept {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::string sock_path = "/run/zerolabz/chip.sock";
-    size_t arena_mb       = 4;
-    size_t mlock_mb       = 64;
-    uint32_t max_clients  = 64;
+    std::string sock_path  = "/run/zerolabz/chip.sock";
+    size_t arena_mb        = 4;
+    size_t mlock_mb        = 64;
+    uint32_t max_clients   = 64;
+    uint16_t metrics_port  = 0;
+    bool metrics_loopback  = false;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--sock") == 0 && i + 1 < argc) {
@@ -273,10 +279,16 @@ int main(int argc, char** argv) {
             mlock_mb = static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10));
         } else if (std::strcmp(argv[i], "--max-clients") == 0 && i + 1 < argc) {
             max_clients = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (std::strcmp(argv[i], "--metrics-port") == 0 && i + 1 < argc) {
+            metrics_port = static_cast<uint16_t>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (std::strcmp(argv[i], "--metrics-loopback") == 0) {
+            metrics_loopback = true;
         }
     }
 
 #if !defined(__linux__)
+    (void)metrics_port;
+    (void)metrics_loopback;
     std::fprintf(stderr, "fatal: Phase 2 memfd+SCM_RIGHTS daemon requires Linux\n");
     return 1;
 #else
@@ -336,6 +348,19 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    zerolabz::control::MetricsHttpServer metrics_http;
+    if (metrics_port > 0) {
+        if (!metrics_http.start(metrics_port, vtable, inst, metrics_loopback)) {
+            std::fprintf(stderr, "fatal: failed to bind metrics HTTP port %u\n", metrics_port);
+            close(listen_fd);
+            unlink(sock_path.c_str());
+            vtable->shutdown(inst);
+            return 1;
+        }
+        std::printf("[daemon-shell] control/metrics HTTP listening on :%u (/healthz /readyz /metrics /v1/rotate-epoch)\n",
+                    metrics_http.bound_port());
+    }
+
     std::printf("[daemon-shell] %s@%s listening on %s (per-pod memfd=%zu MiB, max_clients=%u)\n",
                 vtable->name, vtable->version, sock_path.c_str(), arena_mb, max_clients);
     std::fflush(stdout);
@@ -390,6 +415,7 @@ int main(int argc, char** argv) {
         }
     }
 
+    metrics_http.stop();
     clients.clear();
     close(listen_fd);
     unlink(sock_path.c_str());

@@ -1,0 +1,79 @@
+# ============================================================================
+# ZeroLabz Software Chip Foundry — Helm Values
+#
+# Deployment mode:
+#   mode: daemonset  -> Phase 2 Node-level DaemonSet (per-pod sealed memfd)
+#   mode: sidecar    -> Phase 1 Pod Sidecar Deployment (/dev/shm SPSC ring)
+# ============================================================================
+mode: daemonset
+
+image:
+  repository: ghcr.io/bradglenn6/lattice-wire-chip
+  tag: "0.3.0"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+chip:
+  # Phase 2 DaemonSet settings
+  sockPath: /run/zerolabz/chip.sock
+  hostSockDir: /run/zerolabz
+  maxClients: 64
+  # Phase 1 Sidecar settings
+  shmName: /zerolabz-lattice-chip0
+  shmSizeLimit: 64Mi
+  # Shared memory & mlock settings
+  arenaMb: 4
+  mlockMb: 128
+
+metrics:
+  enabled: true
+  port: 9091
+  loopbackOnly: false
+
+service:
+  enabled: true
+  type: ClusterIP
+
+serviceMonitor:
+  enabled: false
+  interval: 15s
+  scrapeTimeout: 5s
+  additionalLabels: {}
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "256Mi"
+  limits:
+    cpu: "2000m"
+    memory: "512Mi"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+    add:
+      - IPC_LOCK
+
+# Used only when mode=sidecar
+sidecar:
+  replicas: 2
+  appContainer:
+    name: app
+    image: your-registry/your-microservice:latest
+    imagePullPolicy: IfNotPresent
+    env: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

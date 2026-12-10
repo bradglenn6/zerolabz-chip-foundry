@@ -1,0 +1,17 @@
+{{- if and .Values.metrics.enabled .Values.service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zerolabz-chip.fullname" . }}-metrics
+  labels:
+    {{- include "zerolabz-chip.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "zerolabz-chip.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+{{- end }}

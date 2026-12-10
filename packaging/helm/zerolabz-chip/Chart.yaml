@@ -1,0 +1,17 @@
+apiVersion: v2
+name: zerolabz-chip
+description: ZeroLabz Software Chip Foundry — Post-Quantum ML-KEM-512 + ChaCha20-Poly1305 K8s Sidecar & Node DaemonSet
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+home: https://github.com/bradglenn6/zerolabz-chip-foundry
+sources:
+  - https://github.com/bradglenn6/zerolabz-chip-foundry
+keywords:
+  - post-quantum
+  - ml-kem
+  - zero-trust
+  - security
+  - zerolabz
+maintainers:
+  - name: ZeroLabz

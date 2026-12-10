@@ -1,0 +1,8 @@
+ZeroLabz Software Chip Foundry ({{ .Chart.AppVersion }}) deployed in {{ .Values.mode }} mode.
+
+{{- if .Values.metrics.enabled }}
+Inspect live OpenMetrics or trigger an ML-KEM epoch rotation:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "zerolabz-chip.fullname" . }}-metrics {{ .Values.metrics.port }}:{{ .Values.metrics.port }}
+  curl http://127.0.0.1:{{ .Values.metrics.port }}/metrics
+  curl -X POST http://127.0.0.1:{{ .Values.metrics.port }}/v1/rotate-epoch
+{{- end }}
