@@ -8,7 +8,8 @@
   "files": [
     "binding.gyp",
     "src/",
-    "lib/"
+    "lib/",
+    "native/"
   ],
   "scripts": {
     "build": "node-gyp rebuild",

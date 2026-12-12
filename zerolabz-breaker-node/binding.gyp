@@ -6,7 +6,7 @@
         "src/breaker_napi.cpp"
       ],
       "include_dirs": [
-        "../zerolabz-ai-breaker-chip/include"
+        "native/include"
       ],
       "cflags_cc": [
         "-std=c++20",
