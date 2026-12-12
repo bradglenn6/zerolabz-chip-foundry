@@ -270,6 +270,7 @@ int main(int argc, char** argv) {
     uint16_t metrics_port  = 0;
     bool metrics_loopback  = false;
     bool metrics_cors      = false;
+    std::string control_token_file;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--sock") == 0 && i + 1 < argc) {
@@ -286,6 +287,8 @@ int main(int argc, char** argv) {
             metrics_loopback = true;
         } else if (std::strcmp(argv[i], "--metrics-cors") == 0) {
             metrics_cors = true;
+        } else if (std::strcmp(argv[i], "--control-token-file") == 0 && i + 1 < argc) {
+            control_token_file = argv[++i];
         }
     }
 
@@ -293,6 +296,7 @@ int main(int argc, char** argv) {
     (void)metrics_port;
     (void)metrics_loopback;
     (void)metrics_cors;
+    (void)control_token_file;
     std::fprintf(stderr, "fatal: Phase 2 memfd+SCM_RIGHTS daemon requires Linux\n");
     return 1;
 #else
@@ -352,9 +356,20 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    std::string control_token;
+    if (!control_token_file.empty()) {
+        if (!zerolabz::control::load_control_token_file(control_token_file, control_token)) {
+            std::fprintf(stderr, "fatal: failed to read non-empty control token from %s\n", control_token_file.c_str());
+            close(listen_fd);
+            unlink(sock_path.c_str());
+            vtable->shutdown(inst);
+            return 1;
+        }
+    }
+
     zerolabz::control::MetricsHttpServer metrics_http;
     if (metrics_port > 0) {
-        if (!metrics_http.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors)) {
+        if (!metrics_http.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors, std::move(control_token))) {
             std::fprintf(stderr, "fatal: failed to bind metrics HTTP port %u\n", metrics_port);
             close(listen_fd);
             unlink(sock_path.c_str());

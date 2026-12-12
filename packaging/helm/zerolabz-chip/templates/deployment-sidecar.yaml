@@ -46,6 +46,13 @@ spec:
             {{- if .Values.metrics.loopbackOnly }}
             - "--metrics-loopback"
             {{- end }}
+            {{- if .Values.metrics.cors }}
+            - "--metrics-cors"
+            {{- end }}
+            {{- if .Values.metrics.controlTokenSecretName }}
+            - "--control-token-file"
+            - "/var/run/secrets/zerolabz/token"
+            {{- end }}
             {{- end }}
           {{- if .Values.metrics.enabled }}
           ports:
@@ -72,6 +79,11 @@ spec:
           volumeMounts:
             - name: lattice-shm
               mountPath: /dev/shm
+            {{- if .Values.metrics.controlTokenSecretName }}
+            - name: control-token
+              mountPath: /var/run/secrets/zerolabz
+              readOnly: true
+            {{- end }}
 
         - name: {{ .Values.sidecar.appContainer.name }}
           image: {{ .Values.sidecar.appContainer.image | quote }}
@@ -96,6 +108,14 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: {{ .Values.chip.shmSizeLimit | quote }}
+        {{- if .Values.metrics.controlTokenSecretName }}
+        - name: control-token
+          secret:
+            secretName: {{ .Values.metrics.controlTokenSecretName | quote }}
+            items:
+              - key: {{ .Values.metrics.controlTokenSecretKey | default "token" | quote }}
+                path: token
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

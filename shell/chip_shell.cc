@@ -285,6 +285,7 @@ int main(int argc, char** argv) {
     uint16_t metrics_port = 9091;
     bool     metrics_loopback = false;
     bool     metrics_cors = false;
+    std::string control_token_file;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--self-test") == 0) {
@@ -301,6 +302,8 @@ int main(int argc, char** argv) {
             metrics_loopback = true;
         } else if (std::strcmp(argv[i], "--metrics-cors") == 0) {
             metrics_cors = true;
+        } else if (std::strcmp(argv[i], "--control-token-file") == 0 && i + 1 < argc) {
+            control_token_file = argv[++i];
         }
     }
 
@@ -339,9 +342,18 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    std::string control_token;
+    if (!control_token_file.empty()) {
+        if (!zerolabz::control::load_control_token_file(control_token_file, control_token)) {
+            std::fprintf(stderr, "fatal: failed to read non-empty control token from %s\n", control_token_file.c_str());
+            vtable->shutdown(inst);
+            return 1;
+        }
+    }
+
     zerolabz::control::MetricsHttpServer metrics_srv;
     if (metrics_port > 0) {
-        metrics_srv.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors);
+        metrics_srv.start(metrics_port, vtable, inst, metrics_loopback, metrics_cors, std::move(control_token));
     }
     std::printf("[chip-shell] %s@%s listening on shm=%s (slots=%u, arena=%zu MiB, metrics=:%u)\n",
                 vtable->name, vtable->version, shm_name.c_str(), kRingSlots, arena_mb, metrics_srv.bound_port());

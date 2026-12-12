@@ -49,6 +49,13 @@ spec:
             {{- if .Values.metrics.loopbackOnly }}
             - "--metrics-loopback"
             {{- end }}
+            {{- if .Values.metrics.cors }}
+            - "--metrics-cors"
+            {{- end }}
+            {{- if .Values.metrics.controlTokenSecretName }}
+            - "--control-token-file"
+            - "/var/run/secrets/zerolabz/token"
+            {{- end }}
             {{- end }}
           {{- if .Values.metrics.enabled }}
           ports:
@@ -75,11 +82,24 @@ spec:
           volumeMounts:
             - name: chip-sock-dir
               mountPath: {{ .Values.chip.hostSockDir | quote }}
+            {{- if .Values.metrics.controlTokenSecretName }}
+            - name: control-token
+              mountPath: /var/run/secrets/zerolabz
+              readOnly: true
+            {{- end }}
       volumes:
         - name: chip-sock-dir
           hostPath:
             path: {{ .Values.chip.hostSockDir | quote }}
             type: DirectoryOrCreate
+        {{- if .Values.metrics.controlTokenSecretName }}
+        - name: control-token
+          secret:
+            secretName: {{ .Values.metrics.controlTokenSecretName | quote }}
+            items:
+              - key: {{ .Values.metrics.controlTokenSecretKey | default "token" | quote }}
+                path: token
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

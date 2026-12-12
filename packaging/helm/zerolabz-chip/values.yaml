@@ -9,7 +9,7 @@ mode: daemonset
 
 image:
   repository: ghcr.io/bradglenn6/lattice-wire-chip
-  tag: "0.3.0"
+  tag: "0.4.1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -30,6 +30,11 @@ metrics:
   enabled: true
   port: 9091
   loopbackOnly: false
+  cors: false
+  # Optional K8s Secret name containing key `controlTokenSecretKey` to enforce
+  # constant-time Authorization: Bearer auth on POST /v1/rotate-epoch
+  controlTokenSecretName: ""
+  controlTokenSecretKey: "token"
 
 service:
   enabled: true
