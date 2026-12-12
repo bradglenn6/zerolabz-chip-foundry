@@ -91,23 +91,30 @@ jobs:
           kill -TERM $SHELL_PID 2>/dev/null || true
           wait $SHELL_PID 2>/dev/null || true
           exit $RC
-
-  node-client-test:
+node-client-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
         uses: actions/checkout@v4
 
-      - name: Build C++20 chip shells for Node SDK live tests
+      - name: Build C++20 chip shells & AI breaker daemon for Node SDK live tests
         run: |
           cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel --target lattice-chip-shell lattice-daemon-shell
+          cmake --build build --parallel --target lattice-chip-shell lattice-daemon-shell zlb-breaker-daemon
 
       - name: Build @zerolabz/chip-client N-API addon & run live Phase 1 + Phase 2 tests
         working-directory: clients/node
         env:
           CHIP_SHELL_BIN: ${{ github.workspace }}/build/lattice-chip-shell
           DAEMON_SHELL_BIN: ${{ github.workspace }}/build/lattice-daemon-shell
+        run: |
+          npm run build
+          npm test
+
+      - name: Build @zerolabz/breaker-client N-API addon & run live /dev/shm E2E test
+        working-directory: zerolabz-breaker-node
+        env:
+          ZLB_BREAKER_DAEMON: ${{ github.workspace }}/build/zerolabz-ai-breaker-chip/zlb-breaker-daemon
         run: |
           npm run build
           npm test

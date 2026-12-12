@@ -1,0 +1,21 @@
+{
+  "name": "@zerolabz/breaker-client",
+  "version": "0.1.0",
+  "description": "Zero-dependency C++20 Node-API (/dev/shm) fail-closed client for the ZeroLabz Deterministic AI Circuit Breaker Chip",
+  "license": "Apache-2.0",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "files": [
+    "binding.gyp",
+    "src/",
+    "lib/"
+  ],
+  "scripts": {
+    "build": "node-gyp rebuild",
+    "test": "node test/e2e_breaker.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {}
+}

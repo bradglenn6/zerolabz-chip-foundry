@@ -122,3 +122,6 @@ if(UNIX AND NOT APPLE)
     add_test(NAME phase2_udp_self_test  COMMAND lattice-udp-gateway --self-test)
     add_test(NAME phase3_vhsm_self_test COMMAND lattice-vhsm-shell  --self-test)
 endif()
+
+# Phase 4: Deterministic Generative Intelligence Circuit Breaker Chip
+add_subdirectory(zerolabz-ai-breaker-chip)

@@ -13,6 +13,7 @@ COPY include ./include
 COPY adapters ./adapters
 COPY shell ./shell
 COPY bench ./bench
+COPY zerolabz-ai-breaker-chip ./zerolabz-ai-breaker-chip
 # COPY third_party/lattice-wire-native ./third_party/lattice-wire-native
 
 RUN cmake -B /build -S /src \
@@ -26,6 +27,7 @@ FROM gcr.io/distroless/cc-debian12:nonroot
 COPY --from=builder /build/lattice-chip-shell   /usr/local/bin/lattice-chip-shell
 COPY --from=builder /build/lattice-daemon-shell /usr/local/bin/lattice-daemon-shell
 COPY --from=builder /build/lattice-udp-gateway  /usr/local/bin/lattice-udp-gateway
+COPY --from=builder /build/zerolabz-ai-breaker-chip/zlb-breaker-daemon /usr/local/bin/zlb-breaker-daemon
 
 USER 65532:65532
 

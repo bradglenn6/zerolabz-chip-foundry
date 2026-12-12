@@ -4,3 +4,8 @@ cbom.json
 *.ext4
 *.o
 *.a
+*.node
+node_modules/
+zerolabz-ai-breaker-chip/build_test_breaker
+zerolabz-ai-breaker-chip/build_test_breaker_asan
+zerolabz-ai-breaker-chip/zlb-breaker-daemon
