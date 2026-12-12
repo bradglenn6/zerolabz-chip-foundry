@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this software or reference its architecture in your research, please cite it using the metadata below."
+type: software
+title: "ZeroLabz Chip Foundry"
+abstract: "Modular post-quantum zero-trust software modules (SPEC-LATTICE-WIRE-02) featuring out-of-process mlock/MADV_DONTDUMP cryptographic enclaves, zero-copy /dev/shm and memfd IPC rings, Kubernetes DaemonSet/Helm packaging, and interactive Three.js and XR Blocks 3D studio interfaces."
+version: 0.1.0
+date-released: "2026-12-12"
+license: Apache-2.0
+repository-code: "https://github.com/bradglenn6/zerolabz-chip-foundry"
+url: "https://zrolabz.com"
+authors:
+  - family-names: "Jones"
+    given-names: "Bradley"
+    orcid: "https://orcid.org/0000-0002-5071-9051"
+    affiliation: "ZeroLabz"
+    email: "dev@zrolabz.com"
+keywords:
+  - post-quantum-cryptography
+  - zero-trust
+  - ml-kem
+  - kubernetes
+  - helm
+  - threejs
+  - webassembly
+  - SPEC-LATTICE-WIRE-02
