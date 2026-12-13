@@ -3,10 +3,10 @@
 # Place at: .github/workflows/chip-foundry.yml
 #
 # Verifies:
-#   1. ABI header drift guard (include/ vs clients/node/native/include/)
+#   1. ABI header drift guard (include/ vs clients/node/ & zerolabz-breaker-node/)
 #   2. Release C++20 build, CTest, live /dev/shm IPC benchmark
 #   3. ASan + UBSan sanitized C++20 CTest run
-#   4. @zerolabz/chip-client N-API build & live Phase 1 + Phase 2 tests
+#   4. @zerolabz/chip-client & @zerolabz/breaker-client N-API live tests
 #   5. Helm chart lint, dual-mode template render, and GHCR OCI chart push
 #   6. CycloneDX 1.7 CBOM + distroless OCI image push to GHCR
 # ============================================================================
@@ -43,17 +43,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
-      - name: Verify zero ABI header drift between include/ and clients/node/
+      - name: Verify zero ABI header drift across chip & breaker Node SDKs
         run: |
           diff -u include/chip_abi.h clients/node/native/include/chip_abi.h
           diff -u include/lattice_ipc.h clients/node/native/include/lattice_ipc.h
           diff -u include/lattice_ipc_uds.h clients/node/native/include/lattice_ipc_uds.h
+          diff -u zerolabz-ai-breaker-chip/include/zlb_breaker_abi.h zerolabz-breaker-node/native/include/zlb_breaker_abi.h
+          diff -u zerolabz-ai-breaker-chip/include/zlb_breaker_crypto.hpp zerolabz-breaker-node/native/include/zlb_breaker_crypto.hpp
+          diff -u zerolabz-ai-breaker-chip/include/zlb_breaker_client.hpp zerolabz-breaker-node/native/include/zlb_breaker_client.hpp
 
       - name: Checkout pinned @zerolabz/wire (read-only)
         if: ${{ inputs.link_upstream_wire == true }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           repository: bradglenn6/lattice-wire-native
           ref: ${{ inputs.wire_ref || 'v0.2.2' }}
@@ -91,11 +94,12 @@ jobs:
           kill -TERM $SHELL_PID 2>/dev/null || true
           wait $SHELL_PID 2>/dev/null || true
           exit $RC
+
   node-client-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Build C++20 chip shells & AI breaker daemon for Node SDK live tests
         run: |
@@ -123,7 +127,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Lint & render zerolabz-chip Helm chart (DaemonSet + Sidecar + Bearer Auth)
         run: |
@@ -162,14 +166,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Generate CycloneDX 1.7 CBOM
         run: |
           npx --yes @cdxgen/cdxgen --spec-version 1.7 -t c -o cbom.json .
 
       - name: Upload CBOM artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: lattice-wire-chip-cbom
           path: cbom.json
