@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Verify zero ABI header drift between include/ and clients/node/
         run: |
@@ -53,7 +53,7 @@ jobs:
 
       - name: Checkout pinned @zerolabz/wire (read-only)
         if: ${{ inputs.link_upstream_wire == true }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: bradglenn6/lattice-wire-native
           ref: ${{ inputs.wire_ref || 'v0.2.2' }}
@@ -91,11 +91,11 @@ jobs:
           kill -TERM $SHELL_PID 2>/dev/null || true
           wait $SHELL_PID 2>/dev/null || true
           exit $RC
-node-client-test:
+  node-client-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Build C++20 chip shells & AI breaker daemon for Node SDK live tests
         run: |
@@ -123,7 +123,7 @@ node-client-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Lint & render zerolabz-chip Helm chart (DaemonSet + Sidecar + Bearer Auth)
         run: |
@@ -162,14 +162,14 @@ node-client-test:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout foundry repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Generate CycloneDX 1.7 CBOM
         run: |
           npx --yes @cdxgen/cdxgen --spec-version 1.7 -t c -o cbom.json .
 
       - name: Upload CBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lattice-wire-chip-cbom
           path: cbom.json
